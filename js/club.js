@@ -84,13 +84,13 @@ export function buildClub(scene, opt = {}) {
 // 毎フレーム: hype=フロアの盛り上がり、e=曲の盛り上がり、beat=拍の光り方（0〜1）、info=曲の位置
 export function updateClub(C, dt, s) {
   C.t += dt
-  const t = C.t, heat = Math.min(1, 0.55 * s.e + 0.6 * s.hype), drop = s.kind === 'drop' ? 1 : 0
+  const t = C.t, heat = Math.min(1, 0.5 * s.e + 0.8 * s.hype), drop = s.kind === 'drop' ? 1 : 0
   const c1 = C.color1.setRGB(...(s.song ? s.song.color : [0.3, 0.4, 1])), c2 = C.color2.setRGB(...(s.song ? s.song.color2 : [0.8, 0.3, 1]))
   C.led.uniforms.t.value = t; C.led.uniforms.beat.value = s.beat; C.led.uniforms.e.value = 0.15 + 0.85 * heat
   C.led.uniforms.c1.value.copy(c1); C.led.uniforms.c2.value.copy(c2)
   // 低い時は青や紫で落ち着かせ、上がると曲の色が強くなる
   C.tmp.setRGB(0.25, 0.25, 0.6).lerp(c1, heat)
-  C.key.color.copy(C.tmp); C.key.intensity = 0.9 + 0.7 * heat + 0.4 * s.beat * heat
+  C.key.color.copy(C.tmp); C.key.intensity = 0.9 + 0.8 * heat + (0.5 + 1.2 * drop) * s.beat * heat
   C.back.color.copy(c2); C.back.intensity = 0.4 + 1.2 * heat * (0.7 + 0.3 * s.beat)
   C.hemi.intensity = 0.55 + 0.3 * heat
   C.lip.material.color.copy(c1).multiplyScalar(0.4 + 0.6 * s.beat)
@@ -99,13 +99,13 @@ export function updateClub(C, dt, s) {
     const sw = 0.25 + 0.5 * heat
     sp.g.rotation.z = Math.sin(t * (0.4 + heat * 0.9) + sp.ph) * sw
     sp.g.rotation.x = Math.cos(t * (0.33 + heat * 0.7) + sp.ph * 1.7) * sw * 0.6
-    sp.m.opacity = 0.03 + 0.12 * heat + 0.08 * s.beat * heat
+    sp.m.opacity = 0.03 + 0.16 * heat + 0.14 * s.beat * heat
     sp.m.color.copy(sp.ph % 2.6 < 1.3 ? c1 : c2)
   }
   // レーザー: 曲の山（drop）と客の熱で本数が増える
-  const nOn = Math.round(heat * heat * 6 + drop * 2)
+  const nOn = Math.round(heat * 5 + drop * 2 + (heat > 0.75 ? 1 : 0))
   for (const L of C.lasers) {
-    const on = L.i < nOn && heat > 0.35
+    const on = L.i < nOn && heat > 0.25
     const target = on ? (0.35 + 0.4 * s.beat) * (L.e === 2 ? 0.8 : 1) : 0
     L.m.opacity += (target - L.m.opacity) * Math.min(1, dt * 10)
     const spread = (L.i - 2.5) * (0.12 + 0.05 * heat)

@@ -1,6 +1,6 @@
 // 音の部分（画面の演出とは分ける）。曲のデッキ・音量のつまみ・スクラッチ・効果音ボタン・客の声
 // 曲の音量（つまみ）と、客の声・効果音・UI の音は別の道で混ぜる（つまみは曲の道だけに効く）
-import { ScratchCore } from './scratch-worklet.js?v=1'
+import { ScratchCore } from './scratch-worklet.js?v=3'
 
 export const Audio = {
   ctx: null, muted: false, bufs: {}, song: null, src: null, startAt: 0, offset: 0,
@@ -27,7 +27,7 @@ export const Audio = {
     const c = this.ctx
     try {
       if (!c.audioWorklet) throw new Error('no worklet')
-      await c.audioWorklet.addModule('js/scratch-worklet.js?v=1')
+      await c.audioWorklet.addModule('js/scratch-worklet.js?v=3')
       this.sn = new AudioWorkletNode(c, 'scratch', { numberOfInputs: 0, outputChannelCount: [2] })
       this.sn.port.onmessage = e => { const d = e.data; if (d.pong != null) { this.lat.ping.push(performance.now() - d.pong); if (this.lat.ping.length > 40) this.lat.ping.shift() } }
       this.sn.connect(this.scratchGain); this.scratchMode = 'worklet'
@@ -38,7 +38,7 @@ export const Audio = {
       sp.onaudioprocess = ev => { const o = ev.outputBuffer; core.render(o.getChannelData(0), o.getChannelData(1), o.length) }
       sp.connect(this.scratchGain); this.scratchMode = 'script'
     }
-    if (this.pendingSample) this.sendSample(this.pendingSample)
+    if (this.pendingSample) this.sendSample(...this.pendingSample)
   },
   curve(v) { return v <= 0.001 ? 0 : v * v },   // つまみの位置と聞こえ方をそろえる（2乗）。位置0で無音・1で最大
   setMute(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 1 },
@@ -59,7 +59,7 @@ export const Audio = {
     if (this.running() && this.src) return this.ctx.currentTime - this.startAt
     return this.fake.t
   },
-  tick(dt) { if (this.song && !(this.running() && this.src)) this.fake.t += dt },
+  tick(dt) { if (this.song && !(this.running() && this.src)) this.fake.t += dt; this.sendWindow(false) },
   async startSong(song) {
     this.song = song; this.fake.t = 0
     const buf = await this.load(song.file)
@@ -68,17 +68,29 @@ export const Audio = {
       if (song.loopPlays > 1) { s.loop = true; s.loopStart = 0; s.loopEnd = buf.duration }
       s.connect(this.musicBus)
       this.startAt = this.ctx.currentTime + 0.05; s.start(this.startAt)
-      // スクラッチの素材: 曲の中の短い所（2拍）を切り出す
-      const sr = buf.sampleRate, a = Math.floor(song.scratchAt * sr), n = Math.floor(song.scratchLen * sr)
-      const L = buf.getChannelData(0).slice(a, a + n), R = (buf.numberOfChannels > 1 ? buf.getChannelData(1) : buf.getChannelData(0)).slice(a, a + n)
-      this.sendSample([L, R])
+      this.songBuf = buf; this.winAt = -99
+      this.sendWindow(true)
     }
     this.call('song')
   },
-  sendSample(s) {
-    if (!this.sn) { this.pendingSample = s; return }
-    if (this.scratchMode === 'worklet') this.sn.port.postMessage({ sample: s })
-    else if (this.core) this.core.setSample(s[0], s[1])
+  // スクラッチの素材＝曲そのもの。今の位置の前3秒〜後5秒を窓にして音の側へ渡す（1.5秒ごと・触っていない間だけ差し替える）
+  sendWindow(force) {
+    const buf = this.songBuf; if (!buf || !this.song) return
+    const now = this.time()
+    if (!force && (this.scrTouch || Math.abs(now - this.winAt) < 1.5)) return
+    this.winAt = now
+    const sr = buf.sampleRate, len = buf.length
+    const loopLen = this.song.loopPlays > 1 ? buf.duration : 0
+    const t = loopLen ? now % loopLen : now
+    const a = Math.max(0, Math.floor((t - 3) * sr)), b = Math.min(len, Math.floor((t + 5) * sr))
+    if (b - a < 256) return
+    const L = buf.getChannelData(0).slice(a, b), R = (buf.numberOfChannels > 1 ? buf.getChannelData(1) : buf.getChannelData(0)).slice(a, b)
+    this.sendSample([L, R], now - t + a / sr)
+  },
+  sendSample(s, start = 0) {
+    if (!this.sn) { this.pendingSample = [s, start]; return }
+    if (this.scratchMode === 'worklet') this.sn.port.postMessage({ sample: s, start }, [s[0].buffer, s[1].buffer])
+    else if (this.core) this.core.setSample(s[0], s[1], start)
   },
   stopSong(fade = 1.2) {
     if (this.src && this.ctx) { const t = this.ctx.currentTime; this.musicBus.gain.setValueAtTime(this.musicBus.gain.value, t); this.musicBus.gain.linearRampToValueAtTime(0.0001, t + fade); try { this.src.stop(t + fade + 0.05) } catch (e) {} }
@@ -96,9 +108,13 @@ export const Audio = {
   // evT は入力を受け取った時刻（performance.now）。受け取ってから音の側へ送るまでを測る
   scratch(pos, touch, evT) {
     this.call('scratch')
-    if (this.scratchMode === 'worklet') this.sn.port.postMessage({ t: pos, touch, ping: Math.random() < 0.15 ? performance.now() : null })
-    else if (this.core) this.core.set(pos, touch)
-    if (this.duckGain) { const t = this.ctx.currentTime; this.duckGain.gain.setTargetAtTime(touch ? 0.72 : 1, t, 0.03) }
+    // 触った瞬間の曲の位置にレコードの位置を合わせる。以後は指で動かした分だけ曲の中を前後する
+    if (touch && !this.scrTouch) this.scrAnchor = this.time() - pos
+    this.scrTouch = touch
+    const t = pos + (this.scrAnchor || 0)
+    if (this.scratchMode === 'worklet') this.sn.port.postMessage({ t, touch, ping: Math.random() < 0.15 ? performance.now() : null })
+    else if (this.core) this.core.set(t, touch)
+    if (this.duckGain) { const t = this.ctx.currentTime; this.duckGain.gain.setTargetAtTime(touch ? 0.3 : 1, t, touch ? 0.012 : 0.06) }
     if (evT != null) { this.lat.handler.push(performance.now() - evT); if (this.lat.handler.length > 60) this.lat.handler.shift() }
   },
   play(name, o = {}) {

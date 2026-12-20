@@ -386,7 +386,7 @@ export class Crowd {
         const T = p.T
         let like = T.genre[songG] ?? 0.8
         // 曲だけでは 6 割ほどまで。残りは DJ の操作（スクラッチ・効果音・カット）で積み上がった熱で上がる
-        let own = Math.min(T.max, env.e * like * T.gain * env.volF * 0.62 + env.heat * 1.1 * env.volF * (0.4 + 0.6 * env.e))
+        let own = Math.min(T.max, env.e * like * T.gain * env.volF * 0.68 + env.heat * 1.5 * env.volF * (0.4 + 0.6 * env.e))
         let nb = 0; if (p.nb && p.nb.length) { for (const q of p.nb) nb += q.h; nb /= p.nb.length }
         p.target = Math.min(T.max, (1 - T.follow) * own + T.follow * Math.max(own, nb) * env.volF)
         if (!env.playing) p.target = 0.05
@@ -395,9 +395,9 @@ export class Crowd {
         p.react = Math.max(0, p.react - dt)
         // 跳ぶ: 盛り上がっていて、曲の跳べる所（drop・groove の山）で、拍の頭から
         const canJump = env.song && env.song.style.jump > 0 && T.jump > 0 && (env.sec.kind === 'drop' || env.e > 0.75)
-        const jt = env.sec.kind === 'drop' ? 0.58 : 0.72
+        const jt = env.sec.kind === 'drop' ? 0.48 : 0.64
         if (p.jump < 0 && canJump && p.h > jt && env.beatEdge) {
-          const chance = (p.h - jt + 0.08) * 1.6 * T.jump * env.song.style.jump * (p.react > 0 ? 1.5 : 1)
+          const chance = (p.h - jt + 0.1) * 2.4 * T.jump * env.song.style.jump * (p.react > 0 ? 1.5 : 1)
           if (this.rnd() < chance) { p.jump = 0; p.jumpH = 0.12 + 0.2 * p.h * Math.min(1.2, T.jump) * (0.7 + this.rnd() * 0.5); this.chain(p) }
         }
         if (p.jump >= 0) jumpers++

@@ -1,10 +1,10 @@
 // DJ LIFE 本体: 画面の流れ・入力・盛り上がりの計算・採点・描画
 import * as THREE from 'three'
-import { Audio } from './audio.js?v=1'
+import { Audio } from './audio.js?v=3'
 import { SONGS, songInfo, pickSong } from './songs.js?v=1'
 import { TEXT, pickLang } from './i18n.js?v=1'
-import { loadModels, MODELS, Crowd } from './crowd.js?v=1'
-import { buildClub, updateClub } from './club.js?v=1'
+import { loadModels, MODELS, Crowd } from './crowd.js?v=3'
+import { buildClub, updateClub } from './club.js?v=3'
 import { buildDeck, layoutDeck, hitDeck, whatAt, faderFromZ, platterTurn, updateDeck, setDeckSong, drawLcd, screenOf, DECK } from './deck.js?v=1'
 window.__jsUp = true
 
@@ -12,6 +12,8 @@ const $ = id => document.getElementById(id)
 const Q = new URLSearchParams(location.search)
 const MOBILE = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && innerWidth < 900)
 let lang = pickLang(), L = TEXT[lang]
+// 開店時の客（2026-12-20 本人「冷めててやってても楽しくない。基本の規模をもう少し大きく」: 7 → 18）
+const START_N = 18
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 // 再現できる乱数（検査で ?seed= を付ける）
 let seed = +(Q.get('seed') || 0) || (Math.random() * 1e9 | 0)
@@ -118,7 +120,7 @@ async function startGame(songId) {
   // 客を入れ直す（最初は少なく）
   for (const p of crowd.people) { if (p.state !== 'off') { if (p.spot) p.spot.used = null; p.spot = null; p.state = 'off'; p.obj.visible = false; p.buddy = null } }
   crowd.events.length = 0
-  crowd.seed(+(Q.get('start') || 7)); G.entered = crowd.count(); G.initial = new Set(crowd.people.filter(p => p.state === 'dance').map(p => p.id))
+  crowd.seed(+(Q.get('start') || START_N)); G.entered = crowd.count(); G.initial = new Set(crowd.people.filter(p => p.state === 'dance').map(p => p.id))
   setView('play')
   await Audio.startSong(song)
   G.mode = 'play'
@@ -136,7 +138,7 @@ function computeStats() {
   const goodS = G.scratches.filter(x => x.reward > 0.02).length, goodF = G.fxHist.filter(x => x.reward > 0.02).length
   // スコア: 盛り上がり × 人数 を時間で足したもの（押した回数では増えない）＋ 一番の瞬間
   const score = Math.round(G.scoreAcc * 2 + G.peak.h * G.peak.n * 20)
-  const rank = score < 1200 ? 0 : score < 2600 ? 1 : score < 4200 ? 2 : score < 6000 ? 3 : 4
+  const rank = score < 2500 ? 0 : score < 6000 ? 1 : score < 10000 ? 2 : score < 14000 ? 3 : 4
   return { score, rank, avg, peak: G.peak, maxCrowd: G.maxCrowd, stayed, entered: G.entered, goodS, nS: G.scratches.length, goodF, nF: G.fxHist.length }
 }
 function fmt(t) { const m = Math.floor(t / 60), s = Math.floor(t % 60); return `${m}:${String(s).padStart(2, '0')}` }
@@ -295,6 +297,13 @@ function step(dt) {
     G.volF = 0.12 + 0.88 * smooth(0.06, 0.6, G.volS)
     G.heat *= Math.exp(-dt / 14)
     watchCut(info, prevSec)
+    // 曲の展開に客が自分から沸く（サビの頭で歓声・盛り上がっている間はときどき「フー」）
+    if (prevSec && info.sec !== prevSec && !G.ended) {
+      const h = crowd.avgHype(), nn = Math.min(1, crowd.count() / 30)
+      if (info.sec.kind === 'drop') Audio.play('roar', { bus: 'crowd', vol: (0.45 + 0.6 * h) * (0.5 + 0.5 * nn) })
+      else if (info.sec.e > 0.6 && h > 0.4) Audio.play('roar', { bus: 'crowd', vol: 0.25 + 0.35 * h, rate: 1.05 })
+    }
+    if (G.beatEdge && info.beat % 8 === 0 && crowd.avgHype() > 0.5 && Math.random() < 0.35) Audio.play('ooh', { bus: 'crowd', vol: 0.15 + 0.3 * crowd.avgHype(), rate: 1.1 + Math.random() * 0.15 })
     if (G.t >= G.song.len - 0.3 && !G.ended) endGame()
   }
   const playing = G.mode === 'play' && !G.ended
@@ -310,7 +319,7 @@ function step(dt) {
     G.spawnT -= dt
     if (G.spawnT <= 0) {
       G.spawnT = 1.4 + rnd() * 1.2
-      if (hype > 0.45 && G.volS > 0.35 && n < crowd.max) { const k = hype > 0.62 ? 2 : 1; for (let i = 0; i < k; i++) if (crowd.spawn(false)) G.entered++ }
+      if (hype > 0.36 && G.volS > 0.35 && n < crowd.max) { const k = hype > 0.6 ? 3 : hype > 0.48 ? 2 : 1; for (let i = 0; i < k; i++) if (crowd.spawn(false)) G.entered++ }
       if (G.lowFor > 7 && n > 3) { const cold = crowd.people.filter(p => p.state === 'dance').sort((a, b) => a.h - b.h)[0]; if (cold) { crowd.leave(cold); G.left++; G.lowFor = 4 } }
     }
     G.lowFor = hype < 0.24 || G.volS < 0.1 ? G.lowFor + dt : Math.max(0, G.lowFor - dt * 2)
@@ -351,11 +360,11 @@ async function boot() {
   let done = 0; const total = 6
   const prog = () => { done++; $('loadBar').style.width = Math.round(done / total * 100) + '%' }
   // 最初は軽い5体で始め、残りの4体は裏で読んで後から足す（最初の読み込みを短く）
-  const maxN = +(Q.get('max') || (MOBILE ? 40 : 48)), first = 5
+  const maxN = +(Q.get('max') || (MOBILE ? 64 : 80)), first = 5
   const tpls = await loadModels(MODELS.slice(0, first), prog)
   crowd = new Crowd(scene, tpls, { rnd, max: Math.round(maxN * 0.55), extra: maxN - Math.round(maxN * 0.55) })
   loadModels(MODELS.slice(first), prog).then(t2 => { crowd.addTemplates(t2); G.allModels = true }).catch(e => console.warn('models', e))
-  crowd.seed(7)
+  crowd.seed(START_N)
   // 効果音・客の声は先に取っておく（曲は選ばれてから）
   for (const n of ['siren', 'crash', 'roar', 'ooh', 'applause', 'chatter']) Audio.load(`snd/${n}.mp3`)
   prog()
