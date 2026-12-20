@@ -19,7 +19,11 @@
 
 ## 人のモデル
 
-- assets/*.glb: Quaternius「Ultimate Modular Men」「Ultimate Modular Women」/ CC0（同梱の License.txt）。動きと UV を外し、面を半分に減らした（tools/prep.py）
+- assets/*.glb: Quaternius「Ultimate Modular Men」「Ultimate Modular Women」/ CC0（同梱の License.txt）。動きと UV を外した。面は減らしていない（減らすと服から体が透けたため）（tools/prep.py）
+
+## 画面への表記
+
+- CC BY の2件（Andreas Richter・Work With Sounds）はタイトル画面の下に表記している
 
 ## 3D
 
