@@ -55,6 +55,7 @@ button{font-family:inherit;cursor:pointer}
 /* 横丁のスタート広告の場所 */
 #tAd{position:absolute;left:0;right:0;bottom:calc(var(--bot) + 12px);display:flex;justify-content:center;align-items:flex-end}#tAd:empty{display:none}
 @media (orientation:landscape) and (max-height:560px){#tAd{display:none}}
+@media (max-height:700px) and (orientation:portrait){#title .go{bottom:calc(var(--bot) + 30vh + 60px)}#title .q{bottom:calc(var(--bot) + 30vh - 4px)}}
 #howAd{position:absolute;left:0;right:0;bottom:calc(var(--bot) + 12px);min-height:100px;display:flex;justify-content:center;align-items:flex-end}
 /* 遊んでいる間 */
 #hud{z-index:8;pointer-events:none}
@@ -140,7 +141,7 @@ button{font-family:inherit;cursor:pointer}
 })();
 </script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
-<script type="module" src="js/game.js?v=4"></script>
+<script type="module" src="js/game.js?v=5"></script>
 <script src="support.js?v=1" data-ja="ドリンク1杯" data-en="a drink" data-ko="음료 한 잔"></script>
 </body>
 </html>
