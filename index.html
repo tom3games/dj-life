@@ -52,6 +52,9 @@ button{font-family:inherit;cursor:pointer}
 @media (max-height:720px){#howto .card{margin-top:calc(env(safe-area-inset-top) + 3vh)}#howto svg{width:110px;height:80px}#howto h2{margin:6px 0 6px}#howto .row{top:calc(env(safe-area-inset-top) + 3vh + 280px)}}
 #howNext{min-width:200px;height:56px;border:0;border-radius:28px;background:var(--acc);color:#fff;font-size:19px;font-weight:800;box-shadow:0 5px 0 #a3163d}
 #title .cred{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 8px);font-size:9px;line-height:1.35;color:rgba(255,255,255,.38);text-align:center}
+/* 横丁のスタート広告の場所 */
+#tAd{position:absolute;left:0;right:0;bottom:calc(var(--bot) + 12px);display:flex;justify-content:center;align-items:flex-end}#tAd:empty{display:none}
+@media (orientation:landscape) and (max-height:560px){#tAd{display:none}}
 #howAd{position:absolute;left:0;right:0;bottom:calc(var(--bot) + 12px);min-height:100px;display:flex;justify-content:center;align-items:flex-end}
 /* 遊んでいる間 */
 #hud{z-index:8;pointer-events:none}
@@ -90,6 +93,7 @@ button{font-family:inherit;cursor:pointer}
   <div class="sub" id="tSub"></div>
   <button class="go" id="bStart"></button>
   <button class="q" id="bHow" aria-label="?">?</button>
+  <div id="tAd"></div>
   <div class="cred">Sound: Andreas Richter (CC BY 3.0), Work With Sounds / Torsten Nilsson (CC BY 4.0) via Wikimedia Commons. Music &amp; 3D: CC0 (Fupi, Of Far Different Nature, omfgdude, Quaternius)</div>
   <div class="corner"><button id="bLang">EN</button><button id="bMute" aria-label="sound"></button></div>
 </div>
@@ -136,7 +140,7 @@ button{font-family:inherit;cursor:pointer}
 })();
 </script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
-<script type="module" src="js/game.js?v=3"></script>
+<script type="module" src="js/game.js?v=4"></script>
 <script src="support.js?v=1" data-ja="ドリンク1杯" data-en="a drink" data-ko="음료 한 잔"></script>
 </body>
 </html>
